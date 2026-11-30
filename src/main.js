@@ -146,13 +146,32 @@ const stage = document.createElement('div'); stage.id = 'stage'; stage.className
 stage.innerHTML = `<div id="stView"><img id="qimg" alt="Ảnh câu hỏi">
   <div class="stT"><div class="sg" id="stSeg"></div><span class="sp"></span>
   <button class="sb" id="pp" aria-label="Tạm dừng/Chạy">${ic('pause')}</button><button class="sb" id="rp" aria-label="Phát lại">${ic('replay')}</button><button class="sb" id="rc" aria-label="Góc nhìn gốc">${ic('aim')}</button><button class="sb" id="fs" aria-label="Phóng to khung">${ic('full')}</button></div>
-  <div class="ldg"><i></i>Đang tải dữ liệu câu hỏi…</div><div id="stBar"><i id="bar"></i></div><div class="hintc" id="hintc">Vuốt để xoay · chụm 2 ngón để phóng to</div></div>`;
+  <div class="ldg"><i></i><span class="l1">Đang tải dữ liệu câu hỏi…</span><span class="l2">Không tải được. Hãy kiểm tra mạng.</span><button class="btn sm l2" data-act="rtry">Thử lại</button></div><div id="stBar"><i id="bar"></i></div><div class="hintc" id="hintc">Vuốt để xoay · chụm 2 ngón để phóng to</div></div>`;
 stage.querySelector('#stView').prepend(canvas);
 /* ảnh đề và ảnh biển báo nằm cuối file, có thể còn đang tải khi app đã mở */
 const loading = () => document.readyState === 'loading', IMGN = new Set(window.__IMGN);
-const signsPending = q => q.cat === 5 && !window.__SIGN.length && loading();
-const hasImg = q => IMGN.has(q.n) && (!!window.__IMG[q.n] || loading());
+const WEB = window.__WEB || null; /* bản web: ảnh nằm ngoài HTML, chỉ tải khi cần; bản offline: null */
+const signsPending = q => q.cat === 5 && !window.__SIGN.length && (!!WEB || loading());
+const hasImg = q => IMGN.has(q.n) && (!!WEB || !!window.__IMG[q.n] || loading());
 let waitT = 0;
+const netSt = {}; /* khóa = số câu hoặc 'signs'; 1 đang tải, 2 lỗi */
+function fetchData(k) {
+  if (!WEB || netSt[k]) return;
+  if (k === 'signs') {
+    if (window.__SIGN.length) return; netSt[k] = 1;
+    const s = document.createElement('script'); s.onload = () => { netSt[k] = 0; }; s.onerror = () => { netSt[k] = 2; s.remove(); };
+    s.src = WEB.signs; document.head.appendChild(s);
+  } else {
+    if (!IMGN.has(k) || window.__IMG[k]) return; netSt[k] = 1;
+    const im = new Image(); im.onload = () => { window.__IMG[k] = im.src; netSt[k] = 0; }; im.onerror = () => { netSt[k] = 2; };
+    im.src = WEB.img + k + '.jpg';
+  }
+}
+const retryData = () => { for (const k in netSt) if (netSt[k] === 2) netSt[k] = 0; if (R.v === 'q' && stage.classList.contains('wait')) setStage(S.stm); };
+if (WEB) {
+  addEventListener('online', retryData);
+  addEventListener('load', () => setTimeout(() => { if (DB.set.show3d) fetchData('signs'); }, 1500));
+}
 let stMode = '3d';
 const allow3d = () => !(S.mode === 'exam') && !!DB.set.show3d;
 function setStage(mode) {
@@ -161,9 +180,12 @@ function setStage(mode) {
   const qi = stage.querySelector('#qimg'), src = window.__IMG[q.n];
   if (m === 'img') { if (src) qi.src = src; else qi.removeAttribute('src'); }
   const wait = m === 'img' ? !src : m === '3d' && signsPending(q);
-  stage.classList.toggle('wait', wait); clearTimeout(waitT);
-  if (wait) waitT = setTimeout(() => { if (R.v === 'q') setStage(S.stm); }, 250);
-  else if (m === '3d') { loadScene(S.idx); }
+  const key = m === 'img' ? q.n : 'signs';
+  if (wait) fetchData(key);
+  const fail = wait && netSt[key] === 2;
+  stage.classList.toggle('wait', wait); stage.classList.toggle('fail', fail); clearTimeout(waitT);
+  if (wait && !fail) waitT = setTimeout(() => { if (R.v === 'q') setStage(S.stm); }, 250);
+  else if (!wait && m === '3d') { loadScene(S.idx); }
   stageOn = m === '3d' && !wait;
   const seg = stage.querySelector('#stSeg');
   seg.innerHTML = allow3d() && hasImg(q) ? `<button data-act="stm" data-m="3d" class="${m === '3d' ? 'on' : ''}">${ic('cube')}3D</button><button data-act="stm" data-m="img" class="${m === 'img' ? 'on' : ''}">${ic('img')}Ảnh đề</button>` : m === 'img' ? `<button class="on" style="pointer-events:none">${ic('img')}Ảnh đề</button>` : `<button class="on" style="pointer-events:none">${ic('cube')}Mô hình 3D</button>`;
@@ -227,6 +249,7 @@ function startStudy(list, pos, title, back = 'home', backP = {}) {
 function startExam(def) {
   S = { mode: 'exam', list: def.list, pos: 0, idx: def.list[0], title: def.title, back: 'exams', backP: {}, picks: {}, redo: {}, stm: '3d', result: null, exam: { id: def.id, key: def.key, t0: Date.now(), dur: def.min * 60, pass: def.pass, total: def.list.length, done: false } };
   nav('q'); clearInterval(tmr); tmr = setInterval(tick, 1000);
+  def.list.forEach(i => fetchData(QS[i].n)); /* tải trước ảnh của cả đề để không phải chờ khi đồng hồ chạy */
 }
 function startReview(list, picks, title) {
   S = { mode: 'review', list, pos: 0, idx: list[0], title, back: 'result', backP: {}, picks, redo: {}, exam: null, result: S.result, stm: '3d' }; nav('q');
@@ -453,6 +476,7 @@ function renderQ() {
   const last = S.pos === S.list.length - 1;
   $('#qbar').innerHTML = `<button class="btn" data-act="prev" ${S.pos === 0 ? 'disabled style="opacity:.45"' : ''}>${ic('l')}Trước</button><button class="mid" data-act="grid"><span>${S.pos + 1}/${S.list.length}</span><small>${ic('grid')} danh sách</small></button>` +
     (S.mode === 'exam' && last ? `<button class="btn ok" data-act="submit">${ic('ck')}Nộp bài</button>` : `<button class="btn pri" data-act="next" ${last && S.mode !== 'exam' ? 'disabled style="opacity:.45"' : ''}>Tiếp${ic('r')}</button>`);
+  if (newQ && S.mode !== 'exam' && !allow3d() && S.pos + 1 < S.list.length) fetchData(QS[S.list[S.pos + 1]].n);
   if (newQ) { fx.question(qd); if (window.innerWidth >= 960) { const c = $('#qcol'); if (c) c.scrollTop = 0; } else window.scrollTo(0, 0); }
   if ($('#drawer').classList.contains('on')) drawer();
 }
@@ -523,6 +547,7 @@ const A = {
   submit2: () => { mclose(); finishExam(); },
   review: () => { const r = S.result; startReview(r.wrong, r.picks, 'Xem lại câu sai'); },
   again: () => { const id = S.exam && S.exam.id; if (typeof id === 'number') startExam(setDef(id)); else startRandom(); },
+  rtry: () => retryData(),
   stm: d => { S.stm = d.m; setStage(d.m); },
   stheme: d => { DB.set.theme = d.v; save(); applyTheme(); render(); },
   sfs: d => { DB.set.fs = +d.v; save(); applyTheme(); render(); },

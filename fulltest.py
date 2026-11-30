@@ -14,12 +14,13 @@ def run(nums):
         pg.goto(pwenv.URL + '#c1')
         for n in nums:
             now[0] = n; pg.goto(f'{pwenv.URL}#c{n}'); pg.reload(); pg.wait_for_timeout(200)
+            try: pg.wait_for_function("!document.querySelector('#stage').classList.contains('wait')", timeout=8000)
+            except Exception: errs.append(f'câu {n}: kẹt ở màn đang tải'); continue
             t = pg.evaluate("document.querySelector('.qmeta .pill').textContent")
             if t != f'Câu {n}': errs.append(f'câu {n}: hiển thị "{t}"')
             for tv in (0.1, 3, 6, 9, 11.9): pg.evaluate(f'window.__T({tv})'); pg.wait_for_timeout(60)
             if pg.evaluate("document.querySelectorAll('.opt').length") < 2: errs.append(f'câu {n}: thiếu đáp án')
             if pg.evaluate("document.querySelectorAll('.ex,.fb').length"): errs.append(f'câu {n}: lộ giải thích khi chưa chọn')
-            if pg.evaluate("document.querySelector('#stage').classList.contains('wait')"): errs.append(f'câu {n}: kẹt ở màn đang tải')
         b.close()
     return len(nums), errs
 

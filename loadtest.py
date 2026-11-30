@@ -1,11 +1,11 @@
-"""Đo thời gian mở app trên mạng chậm (máy chủ cục bộ, nén gzip như GitHub Pages).
+"""Đo thời gian mở bản offline.html (một file) trên mạng chậm (máy chủ cục bộ, nén gzip như GitHub Pages).
 Chạy: python loadtest.py [KB/giây, mặc định 215]"""
 import gzip, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 import pwenv
 KBS = int(sys.argv[1]) if len(sys.argv) > 1 else 215
-BODY = gzip.compress((pwenv.ROOT / 'index.html').read_bytes())
+BODY = gzip.compress((pwenv.ROOT / 'offline.html').read_bytes())
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):

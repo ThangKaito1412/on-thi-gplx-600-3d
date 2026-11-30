@@ -4,7 +4,6 @@ dist.js
 *.pyc
 .venv/
 # giải nén từ assets/*.zip
-img/
 signs/
 signs2/
 signs3/

@@ -1,9 +1,12 @@
-// Gộp mọi thứ thành một file index.html chạy offline (Windows/macOS/Linux).
-// Thứ tự trong file quyết định thứ tự tải: app -> ảnh nền -> ảnh biển báo -> từng ảnh đề.
+// Tạo hai bản (Windows/macOS/Linux):
+//   index.html   bản web: cần img/ và assets/ đi kèm, ảnh chỉ tải khi cần
+//   offline.html bản một file ~14 MB, chứa đủ mọi thứ
+// Ở bản offline, thứ tự trong file quyết định thứ tự tải: app -> ảnh nền -> ảnh biển báo -> từng ảnh đề.
 // Nhờ vậy mạng chậm vẫn mở được app sau vài trăm KB, không phải đợi đủ ~14 MB.
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 
 // Ảnh đề lấy thẳng từ img/. Không cần chạy gen50.py: bảng chia chương trong đó đã cũ, chạy lại sẽ ghi đè sai src/data50.js
@@ -25,22 +28,34 @@ await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 
 if (JSON.parse(signs).length < 1) throw new Error('Thiếu ảnh biển báo');
 
 const esc = s => s.replace(/<\/script/gi, '<\\/script');
-const bg = (sel, f) => `${sel}{background-image:url(data:image/webp;base64,${b64('assets/bg/' + f + '.webp')})}`;
+const makeBg = web => {
+const bg = (sel, f) => `${sel}{background-image:url(${web ? `assets/bg/${f}.webp` : 'data:image/webp;base64,' + b64('assets/bg/' + f + '.webp')})}`;
 const L = ':root[data-th=light] #bg::before';
-const bgCss = '<style>#bg::before{animation:bgin .6s}' +
+return '<style>#bg::before{animation:bgin .6s}' +
   '@media (orientation:landscape){' + bg('#bg::before', 'ngang-toi') + bg(L, 'ngang-sang') + '}' +
   '@media (orientation:portrait){' + bg('#bg::before', 'doc-toi') + bg(L, 'doc-sang') + '}</style>';
-const parts = {
-  '<!--DATA0-->': `<script>window.__SIGN=[];window.__IMG={};window.__IMGN=${JSON.stringify(nums)}</script>`,
-  '<!--BUNDLE-->': `<script>${esc(readFileSync('dist.js', 'utf8'))}</script>`,
-  '<!--BG-->': bgCss,
-  '<!--SIGNS-->': `<script>__SIGN.push(...${signs})</script>`,
-  '<!--IMGS-->': nums.map(n => `<script>__IMG[${n}]="data:image/jpeg;base64,${b64(`img/${n}.jpg`)}"</script>`).join('\n')
 };
-let html = readFileSync('template.html', 'utf8');
-for (const [k, v] of Object.entries(parts)) {
-  if (html.split(k).length !== 2) throw new Error('template.html phải có đúng một ' + k);
-  html = html.replace(k, () => v);
+const signJs = `__SIGN.push(...${signs})`;
+writeFileSync('assets/signs.js', signJs);
+const ver = createHash('sha1').update(signJs).digest('hex').slice(0, 8); // đổi ảnh biển báo thì trình duyệt tự tải bản mới
+const app = `<script>${esc(readFileSync('dist.js', 'utf8'))}</script>`;
+const data0 = `window.__SIGN=[];window.__IMG={};window.__IMGN=${JSON.stringify(nums)};`;
+
+function write(file, parts) {
+  let html = readFileSync('template.html', 'utf8');
+  for (const [k, v] of Object.entries(parts)) {
+    if (html.split(k).length !== 2) throw new Error('template.html phải có đúng một ' + k);
+    html = html.replace(k, () => v);
+  }
+  writeFileSync(file, html);
+  console.log(`${file}: ${(html.length / 1048576).toFixed(1)} MB`);
 }
-writeFileSync('index.html', html);
-console.log(`index.html ${(html.length / 1048576).toFixed(1)} MB, ${nums.length} ảnh đề, app dùng được sau ${Math.round(html.indexOf('<style>#bg::before') / 1024)} KB (chưa nén)`);
+write('index.html', {
+  '<!--DATA0-->': `<script>${data0}window.__WEB={img:'img/',signs:'assets/signs.js?v=${ver}'}</script>`,
+  '<!--BUNDLE-->': app, '<!--BG-->': makeBg(true), '<!--SIGNS-->': '', '<!--IMGS-->': ''
+});
+write('offline.html', {
+  '<!--DATA0-->': `<script>${data0}</script>`,
+  '<!--BUNDLE-->': app, '<!--BG-->': makeBg(false), '<!--SIGNS-->': `<script>${signJs}</script>`,
+  '<!--IMGS-->': nums.map(n => `<script>__IMG[${n}]="data:image/jpeg;base64,${b64(`img/${n}.jpg`)}"</script>`).join('\n')
+});

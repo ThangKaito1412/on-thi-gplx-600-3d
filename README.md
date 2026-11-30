@@ -1,12 +1,15 @@
 # Học lý thuyết lái xe hạng B – 600 câu, mô hình 3D (giao diện glass)
 
-Ứng dụng web một tệp (`index.html`, ~14 MB) – mở trực tiếp bằng trình duyệt, chạy được trên PC, iOS, Android.
+Ứng dụng web chạy trên PC, iOS, Android: mở `index.html` (bản web) hoặc `offline.html` (một file, ~14 MB, dùng không cần mạng).
 
 ## Xây dựng lại
 Yêu cầu: Node.js 18+ (Python 3 chỉ cần khi chạy kiểm thử).
 1. Giải nén `assets/img.zip` và `assets/signs.zip` vào thư mục này (tạo ra `img/`, `signs/`, `signs2/`, `signs3/`, `signs4/`).
 2. `npm install`   (cài esbuild + three)
-3. `npm run build`   (tạo `index.html`; app nằm trước, ảnh nằm sau để mạng chậm vẫn mở nhanh)
+3. `npm run build`   (tạo `index.html` và `offline.html`)
+
+- `index.html`: bản web, tải ảnh khi cần; phải đi kèm `img/` và `assets/`. Đây là bản GitHub Pages dùng.
+- `offline.html`: bản một file ~14 MB, chép sang máy khác dùng được ngay không cần mạng.
 
 > Không chạy `gen50.py`: bảng chia chương trong file này đã cũ, sẽ ghi đè sai `src/data50.js` và làm lệch cơ cấu đề thi.
 
