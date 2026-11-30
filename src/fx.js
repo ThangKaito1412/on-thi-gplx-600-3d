@@ -4,7 +4,7 @@ const HOT = '.g,.btn,.ib,.opt,.gc,.nv,.seg button,#tabs button,.chips button,.sb
 const TILT = 'button.g,.tile,.hero,.clc,.sc,.li';
 const EASE = 'cubic-bezier(.2,.85,.25,1)', SPRING = 'cubic-bezier(.3,1.5,.5,1)';
 
-export function initFx({ bg, motion, swipe }) {
+export function initFx({ motion, swipe }) {
   const canHover = matchMedia('(hover:hover) and (pointer:fine)');
 
   /* ===== chuột: vệt sáng + nghiêng 3D ===== */
@@ -29,23 +29,19 @@ export function initFx({ bg, motion, swipe }) {
   }
   document.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch' || !canHover.matches) return;
-    ev = e; bg.pointer(e.clientX, e.clientY);
+    ev = e;
     if (!queued) { queued = true; requestAnimationFrame(track); }
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { hot.forEach(clear); hot = []; });
 
-  /* ===== chạm/nhấn: gợn nước trên nền + chớp sáng trên kính ===== */
+  /* ===== chạm/nhấn: chớp sáng trên kính ===== */
   document.addEventListener('pointerdown', e => {
     if (e.target.closest('#stage,#zoom')) return;
-    bg.ripple(e.clientX, e.clientY);
     const el = e.target.closest(HOT); if (!el || !motion()) return;
     const r = el.getBoundingClientRect();
     el.style.setProperty('--mx', (e.clientX - r.left) / r.width * 100 + '%'); el.style.setProperty('--my', (e.clientY - r.top) / r.height * 100 + '%');
     el.classList.remove('tap'); void el.offsetWidth; el.classList.add('tap'); setTimeout(() => el.classList.remove('tap'), 650);
   }, { passive: true });
-
-  /* ===== cuộn ===== */
-  addEventListener('scroll', () => bg.scroll(scrollY), { passive: true });
 
   /* ===== thẻ hiện dần; không ẩn sẵn nên nếu trình duyệt không hỗ trợ thì nội dung vẫn hiện đủ ===== */
   let dir = 0, batch = 0, bt = 0;
@@ -64,7 +60,6 @@ export function initFx({ bg, motion, swipe }) {
   function enter(host, d) {
     if (!io || !motion()) return;
     io.disconnect(); dir = d; batch = 0;
-    if (d) bg.push(d * .9);
     host.querySelectorAll('.g,.ph,.sec,.rules,.gridq').forEach(el => {
       if (el.matches('.qbar,#stage') || el.parentElement.closest('.g,.ph,.sec')) return;
       io.observe(el);
@@ -73,7 +68,7 @@ export function initFx({ bg, motion, swipe }) {
   /* đổi câu hỏi */
   function question(d) {
     if (!motion()) return;
-    const c = document.querySelector('#qcol>.qc'), s = document.querySelector('#stage'); if (d) bg.push(d * .8);
+    const c = document.querySelector('#qcol>.qc'), s = document.querySelector('#stage');
     if (c) c.animate([
       { opacity: 0, transform: `perspective(1100px) translateX(${d * 90}px) rotateY(${d * -9}deg) scale(.95)` },
       { opacity: 1, transform: 'perspective(1100px) translateX(0px) rotateY(0deg) scale(1)' }
@@ -92,7 +87,7 @@ export function initFx({ bg, motion, swipe }) {
   };
   const reset = el => { el.style.transform = el.style.transformOrigin = ''; };
   function back() {
-    const { el } = g.s, from = el.style.transform; g = null; bg.push(0); reset(el);
+    const { el } = g.s, from = el.style.transform; g = null; reset(el);
     el.animate([{ transform: from }, { transform: 'translateX(0px) rotate(0deg) scale(1)' }], { duration: 460, easing: SPRING });
   }
   addEventListener('touchstart', e => {
@@ -113,7 +108,7 @@ export function initFx({ bg, motion, swipe }) {
     if (e.cancelable) e.preventDefault();
     const m = t.clientX - g.x0, go = m < 0 ? g.s.next : g.s.prev;
     g.dx = go ? m : m * .22; /* hết câu/hết mục thì kéo nặng tay rồi bật lại */
-    place(g.s.el, g.dx); bg.push(-g.dx / innerWidth * 1.5, true);
+    place(g.s.el, g.dx);
   }, { passive: false });
   addEventListener('touchcancel', () => { if (g && g.lock) back(); else g = null; });
   addEventListener('touchend', e => {
@@ -123,7 +118,7 @@ export function initFx({ bg, motion, swipe }) {
     if (!go || !(Math.abs(dx) > innerWidth * .24 || (Math.abs(v) > .45 && Math.abs(dx) > 36))) return back();
     const el = s.el, sign = Math.sign(dx), from = el.style.transform; g = null; flying = true;
     /* chỉ chuyển nếu người học vẫn đang ở màn đó (ví dụ hết giờ thi giữa lúc vuốt thì bỏ qua) */
-    const done = () => { if (!flying) return; flying = false; reset(el); bg.push(-sign * .9); if (el.isConnected) go(); };
+    const done = () => { if (!flying) return; flying = false; reset(el); if (el.isConnected) go(); };
     const an = el.animate([{ transform: from }, { transform: `translateX(${sign * innerWidth * 1.08}px) rotate(${sign * 7}deg) scale(.9)` }], { duration: 190, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' });
     an.onfinish = () => { done(); an.cancel(); }; setTimeout(() => { done(); an.cancel(); }, 340);
   });

@@ -7,17 +7,17 @@ Web app một trang (single HTML ~14 MB, chạy offline) để ôn 600 câu lý 
 Bản đang chạy (artifact claude.ai): https://claude.ai/artifact/N6VN2UTjc1Mwaf6AQAuNgf (slug `aad41c16-fc64-4ace-adeb-a98789cf38c0`).
 
 ## 2. Build & test
-- Giải nén `assets/img.zip` (tạo `img/`), `npm install`, rồi `npm run build` (= `node build.mjs`, chạy được trên Windows/macOS/Linux; `build.sh` chỉ gọi lại lệnh này): esbuild `src/main.js` → `dist.js`, nhúng `imgs.js` vào `template.html` → `index.html`. Thiếu `imgs.js` thì `build.mjs` tự tạo từ `img/`.
+- Giải nén `assets/img.zip` (tạo `img/`), `npm install`, rồi `npm run build` (= `node build.mjs`). Thứ tự trong `index.html` là thứ tự tải: app (~390 KB nén) → ảnh nền `assets/bg/*.webp` → ảnh biển báo (mảng `IM` của `signdata.js`, tách lúc build thành `window.__SIGN`) → từng ảnh đề (`window.__IMG[n]`, danh sách ở `__IMGN`). Đừng đưa ảnh lên trước mã app: người dùng mạng chậm sẽ phải đợi hết ~9 MB. Dữ liệu chưa tới thì `setStage()` gắn lớp `wait` và tự thử lại.
 - **CẢNH BÁO: không chạy `gen50.py`** khi chưa sửa. Bảng chia chương (`cat`) trong file đó đã cũ, chạy lại sẽ ghi đè `src/data50.js`, làm 59 câu sai chương và đổi cơ cấu đề thi. `src/data50.js` trong git mới là bản đúng (khớp các khoảng bên dưới). Chạy trên Windows cần thêm `PYTHONUTF8=1`.
 - `python3 gen50.py` sinh `src/data50.js` (mảng `QS`, cả 600 câu) và `imgs.js` từ `data/questions*.json` + thư mục `img/`. Phân chương (`cat`) theo số câu chính thức: 1–180, 181–205, 206–263, 264–300, 301–485, 486–600.
-- Kiểm thử bằng Playwright + Chrome đã cài sẵn (`pip install playwright pillow`, không cần tải trình duyệt), cấu hình chung ở `pwenv.py`, ảnh lưu vào `shots/` (không đưa lên git): `uitest.py` (nền động, hover, vuốt, tắt chuyển động, tràn ngang, tương phản chữ ≥ 4.5), `shots4.py <thư_mục> --gpu` (chụp các màn chính, sáng/tối, PC/điện thoại), `lbl.py` (in nhãn), `fulltest.py` (duyệt 600 câu qua `#c<n>`; chỉ bắt lỗi JS, sai số câu, thiếu đáp án, KHÔNG so hình ảnh). Các script cũ `shot.py`, `shots2.py`, `shots3.py`, `allshots.py`, `cropsigns*.py`, `gen_sign.py` còn đường dẫn Linux. `rev.py`, `ord.py` không có trong bản bàn giao.
+- Kiểm thử bằng Playwright + Chrome đã cài sẵn (`pip install playwright pillow`, không cần tải trình duyệt), cấu hình chung ở `pwenv.py`, ảnh lưu vào `shots/` (không đưa lên git): `loadtest.py [KB/s]` (mở app trên mạng chậm), `uitest.py` (ảnh nền, hover, vuốt, tắt chuyển động, tràn ngang, tương phản chữ ≥ 4.5), `shots4.py <thư_mục> --gpu` (chụp các màn chính, sáng/tối, PC/điện thoại), `lbl.py` (in nhãn), `fulltest.py [từ] [đến] [số tiến trình]` (duyệt 600 câu song song qua `#c<n>`; chỉ bắt lỗi JS, sai số câu, thiếu đáp án, KHÔNG so hình ảnh). Các script cũ `shot.py`, `shots2.py`, `shots3.py`, `allshots.py`, `cropsigns*.py`, `gen_sign.py` còn đường dẫn Linux. `rev.py`, `ord.py` không có trong bản bàn giao.
 - Mở thử một câu: `index.html#c123`.
 
 ## 3. Kiến trúc `src/main.js`
 - Router nhỏ `R={v,p}`: home, learn, cat, exams, notebook, me, result, cls (chọn hạng), q (màn câu hỏi). Phiên làm bài `S` (mode `study|exam|review`, list, pos, idx, picks, exam, result, stm).
 - Một phần tử `stage` dùng chung (canvas Three.js + ảnh đề `#qimg`), gắn vào `#stageHost` ở màn câu hỏi. Vòng lặp vẽ chỉ chạy khi `stageOn`. `setStage()` quyết định chế độ `3d | img | off`.
-- `src/bg.js`: nền động WebGL (một shader: trời, hành tinh, núi, mặt nước phản chiếu, cầu thủy tinh, bong bóng, đá quý; cây và san hô vẽ bằng Canvas 2D). Tối đa 30 hình/giây, giảm còn khoảng 20 khi mở mô hình 3D, tự giảm độ nét trên máy yếu, dừng khi ẩn tab; không có WebGL thì dùng dải màu CSS.
-- `src/fx.js`: hover (vệt sáng `--mx/--my`, nghiêng `--rx/--ry`, class `hv`), chạm (class `tap` + gợn nước), thẻ hiện dần khi cuộn, vuốt ngang để đổi tab/câu hỏi. Cài đặt `set.fx` = `auto|on|off` (Cá nhân → Chuyển động).
+- Nền là ảnh tĩnh `assets/bg/` (ngang/dọc × sáng/tối). Người dùng yêu cầu (30/11/2026) KHÔNG dùng nền động và KHÔNG có gợn nước khi chạm; vẫn giữ hover, vuốt. Mã nền WebGL cũ còn trong commit `466bdba` (`src/bg.js`).
+- `src/fx.js`: hover (vệt sáng `--mx/--my`, nghiêng `--rx/--ry`, class `hv`), chạm (class `tap`), thẻ hiện dần khi cuộn, vuốt ngang để đổi tab/câu hỏi. Cài đặt `set.fx` = `auto|on|off` (Cá nhân → Chuyển động).
 - Lưu ý kính: KHÔNG đặt `opacity`/`filter`/`mask` hay `backdrop-filter` lên phần tử cha của `.g`, vì kính con sẽ không nhìn xuyên được nền. KHÔNG đặt `transform` lên `#screen` ở màn câu hỏi (làm lệch `.qbar` cố định); khi vuốt chỉ di chuyển `#qcol`.
 - `window.__REV` điều khiển chống lộ đáp án: trước khi trả lời, nhãn sprite trong cảnh bị ẩn (`spoil`, hàm `frame`).
 - Lưu trữ localStorage `gplx3d_v2`: `{ans, wrong, saved, hist, exams, days, set:{theme,hq,show3d,fs,cls,reg}, last}`.
@@ -39,7 +39,7 @@ Bản đang chạy (artifact claude.ai): https://claude.ai/artifact/N6VN2UTjc1Mw
 - Nút bật/tắt 3D ngay khi học (`data-act="t3d"`).
 - Thi thử KHÔNG có 3D, không hiện đáp án; chỉ khi "Xem lại câu sai" mới có 3D + giải thích.
 - Gợi ý/mẹo/giải thích chỉ hiện sau khi chọn đáp án.
-- Giao diện kính lỏng trong suốt (30/11/2026, theo 3 ảnh mẫu người dùng gửi): blur chỉ 4px (khung đọc nhiều chữ 13px), viền dày ánh cầu vồng, nền là cảnh động nhìn xuyên qua kính; hover từng nút và khung; hiệu ứng vuốt và chuyển màn hình; có sáng/tối. Không quay lại kiểu kính mờ đục blur 30px trở lên.
+- Giao diện kính lỏng trong suốt (30/11/2026, theo 3 ảnh mẫu người dùng gửi): blur chỉ 4px (khung đọc nhiều chữ 13px), viền dày ánh cầu vồng, ảnh nền tĩnh nhìn xuyên qua kính; hover từng nút và khung; hiệu ứng vuốt và chuyển màn hình; có sáng/tối. Không quay lại kiểu kính mờ đục blur 30px trở lên.
 
 ## 6. Quy tắc/phản hồi của người dùng cần giữ
 - Cảnh 3D phải bám sát ảnh câu hỏi (góc nhìn, số làn, số xe, vị trí). Góc nhìn thứ nhất phải thấy xe của mình. Mũi tên chỉ hướng đỏ không đè nhau.
@@ -49,5 +49,5 @@ Bản đang chạy (artifact claude.ai): https://claude.ai/artifact/N6VN2UTjc1Mw
 ## 7. Việc tồn đọng / gợi ý
 - Đối chiếu số liệu đề trước 2027 (B/C1/C/D) và phân bổ nhóm sau 2027 với nguồn chính thức.
 - Sửa bảng chia chương trong `gen50.py` cho khớp `src/data50.js` (hỏi người dùng trước).
-- Cân nhắc tách `imgs.js` ra khỏi HTML để giảm dung lượng.
+- Cân nhắc bản web tải từng ảnh đề khi cần (không nhúng vào HTML) để bớt ~7 MB; bản một file vẫn giữ cho offline. Hỏi người dùng trước.
 - Hỏi người dùng trước khi xóa thư mục cũ trên ổ D.

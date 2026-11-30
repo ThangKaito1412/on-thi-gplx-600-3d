@@ -1,4 +1,4 @@
-"""Kiểm tra giao diện: nền chuyển động, hover, vuốt, chế độ tắt chuyển động, tràn ngang và độ tương phản chữ.
+"""Kiểm tra giao diện: ảnh nền, hover, vuốt, chế độ tắt chuyển động, tràn ngang và độ tương phản chữ.
 Chạy: python uitest.py            (cần Chrome + pip install playwright pillow; dùng card đồ họa thật)"""
 import io
 from PIL import Image, ImageChops, ImageStat
@@ -49,12 +49,12 @@ def contrast(pg):
 with sync_playwright() as p:
     b = pwenv.launch(p, gpu=True); allerr = []
 
-    # ---- PC: nền, hover ----
+    # ---- PC: ảnh nền, hover ----
     c = b.new_context(**PC); pg = c.new_page(); e = pwenv.errors(pg); pwenv.seed(pg, 'light'); pg.goto(pwenv.URL); pg.wait_for_timeout(1800)
-    check('Nền WebGL chạy', pg.evaluate("!!document.querySelector('#bgc')&&getComputedStyle(document.querySelector('#bgc')).opacity>0.9"), pg.evaluate("(c=>c.width+'x'+c.height)(document.querySelector('#bgc'))"))
+    check('Có ảnh nền, không còn nền động', pg.evaluate("getComputedStyle(document.querySelector('#bg'),'::before').backgroundImage.startsWith('url')&&!document.querySelector('#bgc')"))
     a1 = grab(pg); pg.wait_for_timeout(1500); a2 = grab(pg)
-    check('Nền chuyển động', diff(a1, a2) > .8, f'chênh {diff(a1, a2):.2f}')
-    box = (300, 250, 600, 380); check('Thấy chuyển động xuyên qua kính', diff(a1.crop(box), a2.crop(box)) > .2, f'{diff(a1.crop(box), a2.crop(box)):.2f}')
+    check('Nền đứng yên', diff(a1, a2) < .05, f'chênh {diff(a1, a2):.3f}')
+    pg.mouse.click(1425, 880); pg.wait_for_timeout(250); a3 = grab(pg); check('Bấm vào nền không còn gợn nước', diff(a1, a3) < .05, f'{diff(a1, a3):.3f}')
     fps = pg.evaluate("new Promise(r=>{let n=0,t0=performance.now();(function f(){n++;performance.now()-t0<2000?requestAnimationFrame(f):r(n/2)})()})")
     check('Độ mượt trang chủ (máy này)', fps > 40, f'{fps:.0f} hình/giây')
     for name, sel in [('thẻ trang chủ', '.tile.s2 >> nth=1'), ('thẻ nhóm', '.cc >> nth=2'), ('nút chính', '.btn.pri'), ('mục menu', '.nv >> nth=2'), ('khung hero', '.hero')]:
@@ -92,9 +92,9 @@ with sync_playwright() as p:
 
     # ---- tắt chuyển động ----
     c = b.new_context(**PC, reduced_motion='reduce'); pg = c.new_page(); e = pwenv.errors(pg); pwenv.seed(pg, 'light'); pg.goto(pwenv.URL); pg.wait_for_timeout(1500)
-    a1 = grab(pg); pg.wait_for_timeout(900); a2 = grab(pg); check('Máy tắt hiệu ứng → nền đứng yên', diff(a1, a2) < .05, f'{diff(a1, a2):.3f}')
+    check('Máy tắt hiệu ứng → app tắt chuyển động', pg.evaluate("document.documentElement.dataset.fx") == 'off')
     pg.click('[data-act=tab][data-v=me] >> visible=true'); pg.click('[data-act=sfx][data-v=on]'); pg.wait_for_timeout(600)
-    a1 = grab(pg); pg.wait_for_timeout(900); a2 = grab(pg); check('Bật lại trong Cá nhân → nền chạy', diff(a1, a2) > .3, f'{diff(a1, a2):.2f}')
+    check('Bật lại được trong Cá nhân', pg.evaluate("document.documentElement.dataset.fx") == 'on')
     allerr += e; c.close()
 
     # ---- tràn ngang + tương phản chữ ----
