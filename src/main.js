@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SCENES } from './all.js';
 import { QS } from './data50.js';
+import { initBackground } from './bg.js';
+import { initFx } from './fx.js';
 import { SUB_A, SUB_B1, CRIT_A, CRIT_B1 } from './subsets.js';
 
 /* ================= tiện ích ================= */
@@ -37,7 +39,10 @@ const CAT = {
 const grad = c => `linear-gradient(135deg,${c[0]},${c[1]})`;
 const L = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 const DB = Object.assign({ ans: {}, wrong: {}, saved: {}, hist: [], exams: {}, days: {}, set: {}, last: 0 }, L('gplx3d_v2', {}));
-DB.set = Object.assign({ theme: 'auto', hq: 1, show3d: 1, fs: 1, cls: null, reg: 'now' }, DB.set);
+DB.set = Object.assign({ theme: 'auto', hq: 1, show3d: 1, fs: 1, cls: null, reg: 'now', fx: 'auto' }, DB.set);
+/* chuyển động: auto = theo cài đặt của máy, on/off = do người học chọn */
+const rmq = matchMedia('(prefers-reduced-motion:reduce)');
+const motionOn = () => DB.set.fx === 'on' || (DB.set.fx !== 'off' && !rmq.matches);
 const save = () => { try { localStorage.setItem('gplx3d_v2', JSON.stringify(DB)); } catch (e) { } };
 const N = QS.length, byN = new Map(QS.map((q, i) => [q.n, i]));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -241,6 +246,18 @@ function finishExam() {
   S.result = res; window.__REV = false; nav('result', {}, true);
 }
 
+/* ================= nền động & hiệu ứng ================= */
+const isDark = () => document.documentElement.dataset.th === 'dark';
+const bg = initBackground($('#bg'), { dark: isDark, hq: () => !!DB.set.hq, motion: motionOn, busy: () => stageOn });
+const fx = initFx({ bg, motion: motionOn, swipe: () => {
+  if (R.v === 'q') return { el: $('#qcol'), prev: S.pos > 0 ? () => gopos(S.pos - 1) : null, next: S.pos < S.list.length - 1 ? () => gopos(S.pos + 1) : null };
+  if (R.v === 'cat') return { el: $('#screen'), prev: () => A.back2(), next: null };
+  const i = TABS.findIndex(t => t[0] === R.v); if (i < 0) return null;
+  return { el: $('#screen'), prev: i > 0 ? () => nav(TABS[i - 1][0]) : null, next: i < TABS.length - 1 ? () => nav(TABS[i + 1][0]) : null };
+} });
+const ORDER = ['home', 'learn', 'cat', 'exams', 'notebook', 'me', 'cls', 'result', 'q'];
+let lastKey = null, lastV = null, lastQ = null;
+
 /* ================= điều hướng ================= */
 const TABS = [['home', 'home', 'Trang chủ'], ['learn', 'book', 'Ôn tập'], ['exams', 'exam', 'Thi thử'], ['notebook', 'mark', 'Sổ tay'], ['me', 'user', 'Cá nhân']];
 const inExam = () => S.mode === 'exam' && S.exam && !S.exam.done && R.v === 'q';
@@ -273,7 +290,10 @@ function render() {
   const host = $('#screen'); stageOn = false;
   if (!DB.set.cls && R.v !== 'q') R = { v: 'cls', p: { first: 1 } };
   const V = { home, learn, cat, exams, notebook, me, result, cls: clsv, q: qscreen }[R.v] || home;
-  host.innerHTML = V(); chrome(); if (R.v === 'q') { $('#stageHost').appendChild(stage); renderQ(); } else { window.scrollTo(0, 0); }
+  const key = R.v + JSON.stringify(R.p || {}), changed = key !== lastKey, dir = !lastV || lastV === R.v ? 0 : Math.sign(ORDER.indexOf(R.v) - ORDER.indexOf(lastV));
+  lastKey = key; lastV = R.v; if (R.v !== 'q' || changed) lastQ = null;
+  host.innerHTML = V(); chrome(); if (R.v === 'q') { $('#stageHost').appendChild(stage); renderQ(); } else if (changed) { window.scrollTo(0, 0); }
+  if (changed && R.v !== 'q') fx.enter(host, dir);
   if (R.v === 'learn') bindSearch();
 }
 
@@ -381,8 +401,9 @@ function me() {
   <div class="sec"><h2>Giao diện</h2></div><div class="g" style="padding:6px 16px">
    <div class="tg"><span>Chủ đề</span>${seg('stheme', [['auto', 'Tự động'], ['dark', 'Tối'], ['light', 'Sáng']], th)}</div>
    <div class="tg"><span>Cỡ chữ</span>${seg('sfs', [[0.92, 'A−'], [1, 'A'], [1.1, 'A+'], [1.22, 'A++']], fsv)}</div>
+   <div class="tg"><div><b>Chuyển động</b><div class="small muted">Nền động, hover và hiệu ứng vuốt</div></div>${seg('sfx', [['auto', 'Theo máy'], ['on', 'Bật'], ['off', 'Tắt']], DB.set.fx)}</div>
    <div class="tg"><div><b>Hiển thị mô hình 3D</b><div class="small muted">Tắt để tiết kiệm pin trên máy yếu</div></div><button class="sw ${DB.set.show3d ? 'on' : ''}" data-act="s3d" aria-label="3D"></button></div>
-   <div class="tg"><div><b>Chất lượng cao</b><div class="small muted">Độ nét và đổ bóng cao hơn</div></div><button class="sw ${DB.set.hq ? 'on' : ''}" data-act="shq" aria-label="HQ"></button></div></div>
+   <div class="tg"><div><b>Chất lượng cao</b><div class="small muted">Nền, mô hình 3D và đổ bóng nét hơn</div></div><button class="sw ${DB.set.hq ? 'on' : ''}" data-act="shq" aria-label="HQ"></button></div></div>
   <div class="sec"><h2>Dữ liệu</h2></div><div class="g" style="padding:16px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn sm" data-act="export">${ic('dl')}Sao lưu</button><label class="btn sm" style="cursor:pointer">${ic('upl')}Khôi phục<input type="file" id="imp" accept="application/json" hidden></label><button class="btn dng sm" data-act="reset">${ic('trash')}Xóa tiến độ</button></div>
   <p class="small muted" style="margin:16px 4px">Cảnh 3D là minh họa tình huống nên có thể khác ảnh đề ở chi tiết; đáp án theo bộ 600 câu. Cấu trúc đề thi thử do ứng dụng tạo (${rule().count} câu / ${rule().min} phút / đạt ≥${rule().pass} cho hạng ${clsCode()}, ${REG[DB.set.reg].toLowerCase()}), hãy đối chiếu quy định mới nhất của cơ quan quản lý.</p>`;
 }
@@ -420,12 +441,13 @@ function renderQ() {
    <div class="ex am"><h4>${ic('bulb')}Giải thích đáp án</h4><div>${q.why}</div>${ok ? '' : `<div style="margin-top:8px"><b>${esc(q.ansText)}</b></div>`}</div>
    <div class="ex tp"><h4>${ic('fire')}Mẹo nhớ</h4>${q.tip}</div>${q.kp ? `<div class="ex kp"><h4>${ic('cube')}Quan sát trên mô hình 3D</h4>${q.kp}</div>` : ''}
    ${S.mode === 'study' ? `<button class="btn sm" style="margin-top:12px" data-act="redo">${ic('replay')}Làm lại câu này</button>` : ''}`;
-  $('#qcol').innerHTML = `<div class="qc g fade"><div class="qmeta"><span class="pill">Câu ${q.n}</span><span class="pill" style="color:${CAT[q.cat].c[1]}">${CAT[q.cat].n}</span>${isCrit(q) ? `<span class="pill crit">${ic('warn')}Điểm liệt</span>` : ''}<span class="sp"></span><button class="ib ${DB.saved[q.n] ? 'on' : ''}" data-act="save" aria-label="Lưu câu">${ic('mark')}</button></div>
+  const qk = S.mode + S.idx, qd = lastQ == null ? 0 : Math.sign(S.pos - lastQ.p), newQ = !lastQ || lastQ.k !== qk; lastQ = { k: qk, p: S.pos };
+  $('#qcol').innerHTML = `<div class="qc g"><div class="qmeta"><span class="pill">Câu ${q.n}</span><span class="pill"><i class="cd" style="background:${CAT[q.cat].c[1]}"></i>${CAT[q.cat].n}</span>${isCrit(q) ? `<span class="pill crit">${ic('warn')}Điểm liệt</span>` : ''}<span class="sp"></span><button class="ib ${DB.saved[q.n] ? 'on' : ''}" data-act="save" aria-label="Lưu câu">${ic('mark')}</button></div>
    <div class="qtxt">${esc(q.q)}</div><div class="opts">${opts}</div>${ex}</div>`;
   const last = S.pos === S.list.length - 1;
   $('#qbar').innerHTML = `<button class="btn" data-act="prev" ${S.pos === 0 ? 'disabled style="opacity:.45"' : ''}>${ic('l')}Trước</button><button class="mid" data-act="grid"><span>${S.pos + 1}/${S.list.length}</span><small>${ic('grid')} danh sách</small></button>` +
     (S.mode === 'exam' && last ? `<button class="btn ok" data-act="submit">${ic('ck')}Nộp bài</button>` : `<button class="btn pri" data-act="next" ${last && S.mode !== 'exam' ? 'disabled style="opacity:.45"' : ''}>Tiếp${ic('r')}</button>`);
-  if (window.innerWidth >= 960) { const c = $('#qcol'); if (c) c.scrollTop = 0; } else window.scrollTo(0, 0);
+  if (newQ) { fx.question(qd); if (window.innerWidth >= 960) { const c = $('#qcol'); if (c) c.scrollTop = 0; } else window.scrollTo(0, 0); }
   if ($('#drawer').classList.contains('on')) drawer();
 }
 function drawer() {
@@ -498,13 +520,14 @@ const A = {
   stm: d => { S.stm = d.m; setStage(d.m); },
   stheme: d => { DB.set.theme = d.v; save(); applyTheme(); render(); },
   sfs: d => { DB.set.fs = +d.v; save(); applyTheme(); render(); },
+  sfx: d => { DB.set.fx = d.v; save(); applyTheme(); bg.refresh(); render(); },
   s3d: () => { DB.set.show3d = DB.set.show3d ? 0 : 1; save(); applyTheme(); render(); },
   t3d: () => { DB.set.show3d = DB.set.show3d ? 0 : 1; save(); S.stm = '3d'; sceneIdx = -1; toast(DB.set.show3d ? 'Đã bật mô hình 3D' : 'Đã tắt mô hình 3D'); renderQ(); },
   sreg: d => { DB.set.reg = d.v; save(); render(); },
   clsedit: () => nav('cls', {}),
   clspick: d => { DB.set.cls = d.c; save(); toast('Đã chọn hạng ' + d.c); nav('home', {}, true); },
   clsreg: d => { DB.set.reg = d.v; save(); render(); },
-  shq: () => { DB.set.hq = DB.set.hq ? 0 : 1; save(); setPR(); sceneIdx = -1; render(); },
+  shq: () => { DB.set.hq = DB.set.hq ? 0 : 1; save(); setPR(); applyTheme(); bg.refresh(); sceneIdx = -1; render(); },
   export: () => { const b = new Blob([JSON.stringify(DB)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lai-xe-b-3d-tien-do.json'; a.click(); },
   reset: () => modal(`<h3>Xóa toàn bộ tiến độ?</h3><p class="muted">Kết quả làm bài, câu đã lưu và lịch sử thi sẽ bị xóa khỏi thiết bị này.</p><div class="row" style="margin-top:18px"><button class="btn sp" data-act="mclose">Hủy</button><button class="btn dng sp" data-act="reset2">Xóa</button></div>`),
   reset2: () => { const s = DB.set; for (const k of Object.keys(DB)) delete DB[k]; Object.assign(DB, { ans: {}, wrong: {}, saved: {}, hist: [], exams: {}, days: {}, set: s, last: 0 }); save(); mclose(); toast('Đã xóa tiến độ'); render(); }
@@ -527,10 +550,12 @@ new ResizeObserver(resize).observe(stage);
 function applyTheme() {
   const t = DB.set.theme === 'auto' ? 'light' : DB.set.theme;
   document.documentElement.dataset.th = t; document.documentElement.style.setProperty('--fs', DB.set.fs);
-  $('#tc').content = t === 'light' ? '#f2eefa' : '#10121d';
+  document.documentElement.dataset.fx = motionOn() ? 'on' : 'off'; document.documentElement.dataset.hq = DB.set.hq ? 1 : 0;
+  $('#tc').content = t === 'light' ? '#cfc6f2' : '#241f4e'; bg.theme();
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener && matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (DB.set.theme === 'auto') applyTheme(); });
-applyTheme();
+rmq.addEventListener && rmq.addEventListener('change', () => { applyTheme(); bg.refresh(); });
+applyTheme(); bg.refresh();
 const m = /^#c(\d+)$/.exec(location.hash);
 if (m && byN.has(+m[1])) { S = { mode: 'study', list: LISTS.all.f(), pos: byN.get(+m[1]), idx: byN.get(+m[1]), title: 'Tất cả câu hỏi', back: 'home', backP: {}, picks: {}, redo: {}, exam: null, result: null, stm: '3d' }; history.replaceState({ v: 'q', p: {} }, '', '#/q'); R = { v: 'q', p: {} }; if (!DB.set.cls) DB.set.cls = 'B'; }
 else { const v = (/^#\/(\w+)/.exec(location.hash) || [])[1]; R = { v: ['home', 'learn', 'exams', 'notebook', 'me'].includes(v) ? v : 'home', p: {} }; history.replaceState({ v: R.v, p: R.p }, '', '#/' + R.v); }
