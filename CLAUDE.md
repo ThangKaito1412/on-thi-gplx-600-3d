@@ -1,0 +1,48 @@
+# CLAUDE.md — Ôn thi lý thuyết GPLX 600 câu (3D, giao diện glass)
+
+Tài liệu bàn giao cho phiên Claude Code tiếp theo. Toàn bộ ngữ cảnh của cuộc trò chuyện trên claude.ai (26–30/11/2026) nằm ở đây. Người dùng nói tiếng Việt: trả lời bằng tiếng Việt, ngắn gọn, nêu rõ phần chưa chắc chắn, đề xuất bước tiếp theo.
+
+## 1. Dự án là gì
+Web app một trang (single HTML ~14 MB, chạy offline) để ôn 600 câu lý thuyết thi bằng lái xe Việt Nam. Mỗi câu có mô hình 3D dựng bằng Three.js (thủ tục, không dùng file model) mô phỏng tình huống của câu hỏi. Giao diện kính (glassmorphism) cho PC, iOS, Android. Đã làm xong cả 600 câu.
+Bản đang chạy (artifact claude.ai): https://claude.ai/artifact/N6VN2UTjc1Mwaf6AQAuNgf (slug `aad41c16-fc64-4ace-adeb-a98789cf38c0`).
+
+## 2. Build & test
+- `npm i` (esbuild, three) rồi `bash build.sh`: esbuild `src/main.js` → `dist.js`, nhúng `imgs.js` (ảnh câu hỏi base64) vào `template.html` → `index.html`. Lưu ý: `build.sh` có `cd /home/claude/b50` tuyệt đối — sửa lại thành đường dẫn tương đối khi chạy trên máy khác.
+- `python3 gen50.py` sinh `src/data50.js` (mảng `QS`, cả 600 câu) và `imgs.js` từ `data/questions*.json` + thư mục `img/`. Phân chương (`cat`) theo số câu chính thức: 1–180, 181–205, 206–263, 264–300, 301–485, 486–600.
+- Kiểm thử bằng Playwright + `/usr/bin/google-chrome` (cờ `--use-gl=swiftshader --enable-webgl --ignore-gpu-blocklist`): `shots4.py` (luồng chọn hạng/thi/xem lại), `rev.py`, `ord.py` (thứ tự đề), `fulltest.py` (duyệt cả 600 câu qua deep link `#c<n>`, ~15 phút, chạy nohup).
+- Mở thử một câu: `index.html#c123`.
+
+## 3. Kiến trúc `src/main.js`
+- Router nhỏ `R={v,p}`: home, learn, cat, exams, notebook, me, result, cls (chọn hạng), q (màn câu hỏi). Phiên làm bài `S` (mode `study|exam|review`, list, pos, idx, picks, exam, result, stm).
+- Một phần tử `stage` dùng chung (canvas Three.js + ảnh đề `#qimg`), gắn vào `#stageHost` ở màn câu hỏi. Vòng lặp vẽ chỉ chạy khi `stageOn`. `setStage()` quyết định chế độ `3d | img | off`.
+- `window.__REV` điều khiển chống lộ đáp án: trước khi trả lời, nhãn sprite trong cảnh bị ẩn (`spoil`, hàm `frame`).
+- Lưu trữ localStorage `gplx3d_v2`: `{ans, wrong, saved, hist, exams, days, set:{theme,hq,show3d,fs,cls,reg}, last}`.
+- Cảnh 3D: `src/sc_*.js`, `kit.js`, `env_*.js`, `kd_p.js`, `all.js` (đăng ký) (mỗi câu `SCENES[n](group)` trả `{cam, dur, update, ...}`), dữ liệu biển ở `src/signdata.js` (ảnh biển gốc trong `signs*/`).
+- `src/subsets.js`: danh sách số câu của bộ 250 (hạng A1/A) và 300 (B1), tập điểm liệt `CRIT_A` (20), `CRIT_B1` (30).
+
+## 4. Quy chế đề thi (nguồn: Công văn 2262/CSGT-P5, TT 12/2025/TT-BCA, TT 108/2026/TT-BCA)
+- Bộ câu hỏi: A1/A = 250, B1 = 300, các hạng còn lại = 600. Điểm liệt: A1/A 20, B1 30, còn lại 60. Mỗi đề đúng 1 câu điểm liệt; sai là trượt.
+- Trước 01/03/2027 (`CLS[...].now` = [số câu, phút, điểm đạt, nhóm cơ cấu]): A1 25/19/21, A 25/19/23, B1 25/19/23, B 30/20/27, C1 35/22/32, C 40/24/36, D1/D2/D và các hạng rơ moóc 45/26/41.
+- Từ 01/03/2027 (`y27`): A1/A 40/27/36, B1/B 50/33/45, C1 60/40/54, C 70/47/63, D1/D2/D 80/53/72, BE/C1E/CE/D1E/D2E/DE 90/60/81.
+- Cơ cấu theo nhóm (bảng `COMP`): ví dụ hạng B = 1 điểm liệt + 8 quy tắc + 1 văn hóa + 1 kỹ thuật + 1 cấu tạo + 9 biển báo + 9 sa hình.
+- **Chưa chắc chắn, cần đối chiếu**: (a) số câu/phút/điểm đạt trước 2027 của B, C1, C, D lấy từ trang thứ cấp; (b) phân bổ theo nhóm nội dung từ 2027 chỉ là ước tính tỉ lệ (`compFor`), chưa có số chính thức; (c) việc đặt câu điểm liệt lên đầu đề là theo cách các trang thi thử làm.
+- **Thứ tự đề (người dùng yêu cầu, đã làm)**: câu điểm liệt đầu tiên → chương 1–4 (lý thuyết, tăng dần theo số câu) → biển báo (tăng dần) → sa hình (tăng dần). Không xáo trộn. Hàm `buildExam`/`buildCustom`.
+
+## 5. Tính năng theo yêu cầu người dùng (đã hoàn thành)
+- Chọn hạng ban đầu (A1…DE) và chế độ trước/sau 01/03/2027; đổi lại ở Trang chủ/Ôn tập/Cá nhân. Đề thi, số câu, ngân hàng câu (250/300/600) đổi theo hạng.
+- Đề ngẫu nhiên: xong có nút "Tạo bộ đề mới" bám cơ cấu thật.
+- Ôn tập: nhóm "Ôn nhanh" ghim trước, sau đó "Theo nhóm nội dung" (ẩn nhóm rỗng của hạng đó).
+- Nút bật/tắt 3D ngay khi học (`data-act="t3d"`).
+- Thi thử KHÔNG có 3D, không hiện đáp án; chỉ khi "Xem lại câu sai" mới có 3D + giải thích.
+- Gợi ý/mẹo/giải thích chỉ hiện sau khi chọn đáp án.
+- Giao diện glass mức cao (viền specular, blur 38px, nền aurora 6 orb), sáng/tối.
+
+## 6. Quy tắc/phản hồi của người dùng cần giữ
+- Cảnh 3D phải bám sát ảnh câu hỏi (góc nhìn, số làn, số xe, vị trí). Góc nhìn thứ nhất phải thấy xe của mình. Mũi tên chỉ hướng đỏ không đè nhau.
+- Biển báo đúng như biển thật theo luật hiện hành, cắm trên cột dưới đất (không treo giàn), không bị che, không treo lệch. Mỗi câu biển báo có cảnh riêng đúng tình huống + xe chạy tương ứng.
+- Chỉ dùng ổ D khi người dùng yêu cầu: bản đầy đủ nằm ở `D:\LyThuyet600_3D\cau-1-600-glass`. Các thư mục cũ cau-1-50/100/150/200 đã lỗi thời (chỉ xóa khi người dùng đồng ý); `on-131-cau` là dự án khác, không đụng.
+
+## 7. Việc tồn đọng / gợi ý
+- Đối chiếu số liệu đề trước 2027 (B/C1/C/D) và phân bổ nhóm sau 2027 với nguồn chính thức.
+- Dọn `build.sh` bỏ đường dẫn tuyệt đối; cân nhắc tách `imgs.js` ra khỏi HTML để giảm dung lượng.
+- Hỏi người dùng trước khi xóa thư mục cũ trên ổ D.
